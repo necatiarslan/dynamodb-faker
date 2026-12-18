@@ -101,3 +101,15 @@ def test_invalid_on_item_insert_error_raises(write_config):
     data["config"] = {"on_item_insert_error": "IGNORE"}
     with pytest.raises(Exception, match="RAISE_ERROR or SKIP"):
         config.Config(write_config(data))
+
+
+def test_supported_types_accepted(write_config):
+    for attr_type in ["S", "N", "B", "BOOL", "NULL", "SS", "NS", "BS", "L", "M"]:
+        data = base_config(attributes=[{"name": "a", "type": attr_type, "data": "None"}])
+        config.Config(write_config(data))
+
+
+def test_unsupported_type_raises(write_config):
+    data = base_config(attributes=[{"name": "a", "type": "STRING"}])
+    with pytest.raises(Exception, match="unsupported type STRING"):
+        config.Config(write_config(data))

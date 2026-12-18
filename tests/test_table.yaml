@@ -43,3 +43,14 @@ dynamodb_table:
     - name: no_data_attr
     - name: epoch_timestamp
       data: int(datetime.datetime.combine(fake.date_this_month(), datetime.time(0,0,0)).timestamp())
+    - name: tags
+      data: set(fake.words(3, unique=True))
+    - name: lucky_numbers
+      type: NS
+      data: "[fake.random_int(1, 99) for _ in range(3)]"
+    - name: avatar
+      data: fake.binary(length=8)
+    - name: address
+      data: "{'street': street_address, 'city': city, 'zip': postcode, 'geo': {'lat': float(fake.latitude()), 'lng': float(fake.longitude())}}"
+    - name: logins
+      data: "[fake.date_time_this_year() for _ in range(2)]"

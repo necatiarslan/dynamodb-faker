@@ -2,8 +2,10 @@ from faker import Faker
 import random
 import json
 from os import path
+import base64
 import datetime, time
 from . import config, util, dynamodb
+from .attribute_value import to_attribute_value, to_typed_attribute_value
 
 def to_target(file_type, config_file_path, target_file_path, **kwargs) -> str :
     if file_type not in ["json"]:
@@ -25,9 +27,15 @@ def to_target(file_type, config_file_path, target_file_path, **kwargs) -> str :
     
     return result
 
+def _json_default(value):
+    # DynamoDB JSON writes binary (B / BS) values as base64 strings
+    if isinstance(value, (bytes, bytearray)):
+        return base64.b64encode(value).decode("ascii")
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
 def call_export_function(json_data, target_file_path):
     with open(target_file_path, mode="w") as file:
-        json.dump(json_data, file, indent=4)
+        json.dump(json_data, file, indent=4, default=_json_default)
 
 def to_json(config_file_path, target_file_path=None, **kwargs) -> str :
     if target_file_path is None:
@@ -121,9 +129,7 @@ def _get_item_list(configurator, **kwargs):
         for attr in attribute_list:
             attr_name = attr["name"]
             attr_data = json_data[attr_name][row]
-            attr_type, attr_value = get_attribute_type_value(attr_data, table_name, attr_name)
-            
-            item[attr_name] = { attr_type : attr_value }
+            item[attr_name] = to_typed_attribute_value(attr_data, attr.get("type"), f"{table_name}/{attr_name} row {row + 1}")
 
         items.append(item)
 
@@ -133,16 +139,9 @@ def _get_item_list(configurator, **kwargs):
     return items
 
 def get_attribute_type_value(data, table_name, attr_name):
-    if isinstance(data, str):
-        return "S", data
-    elif isinstance(data, bool):
-        return "BOOL", data
-    elif isinstance(data, int) or isinstance(data, float):
-        return "N", str(data)
-    elif data is None:
-        return "NULL", True
-    else:
-        raise Exception(f"Attribute type can not be infered {table_name}/{attr_name}")
+    """Return (dynamodb_type, value) for a Python value, e.g. ("N", "5")."""
+    [(attr_type, attr_value)] = to_attribute_value(data, f"{table_name}/{attr_name}").items()
+    return attr_type, attr_value
 
 def generate_fake_value_list(fake: Faker, command, row_count, attribute_config, python_import, json_data, **kwargs):
     result = None

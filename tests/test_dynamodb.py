@@ -109,3 +109,12 @@ def test_put_item_passes_table_and_item(write_config):
 
     assert dynamodb.put_item("t", {"id": {"N": "1"}}, dynamodb_client=Client()) == {"ok": True}
     assert calls == [{"TableName": "t", "Item": {"id": {"N": "1"}}}]
+
+
+def test_binary_values_are_sent_as_bytes(write_config, fake_client, tmp_path):
+    data = base_config(row_count=1, attributes=[{"name": "raw", "data": "b'hi'"}, {"name": "s", "data": "{b'a'}"}])
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    dynamodbfaker.to_dynamodb(write_config(data), str(out_dir))
+    # boto3 base64-encodes bytes itself, so the client must get raw bytes
+    assert fake_client.calls[0][1] == {"raw": {"B": b"hi"}, "s": {"BS": [b"a"]}}

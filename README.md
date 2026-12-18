@@ -65,10 +65,45 @@ dynamodb_table:
       data: fake.pybool()
     - name: height
       data: None
+    - name: tags
+      data: set(fake.words(3, unique=True))  # SS (string set)
+    - name: address
+      data: "{'city': fake.city(), 'zip': fake.postcode()}"   # M (map), quoted because it starts with {
+    - name: phone_numbers
+      type: SS                            #OPTIONAL declare the DynamoDB type, see Data Types
+      data: "[fake.phone_number() for _ in range(2)]"
 ```
 Note: an attribute with `null_percentage` is `None` in those rows when later attributes refer to it, so guard for it, e.g. `gender or "unknown"`.
 
 [full yml example](tests/test_table.yaml)
+
+### Data Types
+The DynamoDB type of each attribute is inferred from the Python value its `data` expression returns:
+
+| Python value | DynamoDB type | Example `data` |
+|---|---|---|
+| `str` | `S` | `fake.name()` |
+| `int`, `float`, `Decimal` | `N` | `fake.random_int(1, 100)` |
+| `bool` | `BOOL` | `fake.pybool()` |
+| `None` | `NULL` | `None` |
+| `bytes` | `B` | `fake.binary(length=16)` |
+| `date`, `datetime`, `time` | `S` (ISO 8601) | `fake.date_of_birth()` |
+| `set` of strings | `SS` | `set(fake.words(3, unique=True))` |
+| `set` of numbers | `NS` | `"{fake.random_int(1, 9), 10}"` |
+| `set` of bytes | `BS` | `"{fake.binary(4), fake.binary(4)}"` |
+| `list`, `tuple` | `L` | `"[fake.word() for _ in range(3)]"` |
+| `dict` with string keys | `M` | `"{'city': fake.city(), 'zip': fake.postcode()}"` |
+
+Lists and maps can be nested and can hold any of these types.
+
+You can also add an optional `type` to an attribute (`S`, `N`, `B`, `BOOL`, `NULL`, `SS`, `NS`, `BS`, `L`, `M`). The generated value is then checked against it, and for `SS`, `NS` and `BS` a list is turned into a set, so `type: SS` with `data: fake.words(3, unique=True)` gives a string set. Rows set to null by `null_percentage` are always written as `NULL`, whatever the type.
+
+Things to know:
+- Quote a `data` expression that starts with `{` or `[`, otherwise YAML reads it as its own map or list.
+- Quote `type: "NULL"`, otherwise YAML reads it as an empty value.
+- DynamoDB does not allow empty sets, mixed sets (strings and numbers together) or NaN/infinite numbers, so these raise an error.
+- Set elements are written in sorted order, and duplicates are removed.
+- In JSON exports, `B` and `BS` values are written as base64 strings, the DynamoDB JSON format.
 
 ### Sample Code
 ```python
@@ -245,7 +280,6 @@ https://github.com/necatiarslan/dynamodb-faker/issues/new
 
 
 ### Todo
-- Support for Set (NS/SS/BS), List (L), Map (M) types
 - Updating current items (UpdateItem Method support)
 - Global Variables, Row Variables
 

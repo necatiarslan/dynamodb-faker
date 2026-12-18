@@ -47,3 +47,29 @@ def test_exported_nulls_are_valid_dynamodb_json(write_config, tmp_path):
     result = dynamodbfaker.to_json(write_config(data), str(tmp_path / "out.json"))
     item = json.loads(open(result).read())["Items"][0]
     assert item == {"h": {"NULL": True}}
+
+
+def test_binary_values_are_base64_in_json(write_config, tmp_path):
+    data = base_config(attributes=[{"name": "raw", "data": "b'hi'"}, {"name": "blobs", "data": "{b'a', b'b'}"}])
+    result = dynamodbfaker.to_json(write_config(data), str(tmp_path / "out.json"))
+    item = json.loads(open(result).read())["Items"][0]
+    assert item == {"raw": {"B": "aGk="}, "blobs": {"BS": ["YQ==", "Yg=="]}}
+
+
+def test_collection_types_in_json(write_config, tmp_path):
+    data = base_config(
+        attributes=[
+            {"name": "tags", "data": "{'x', 'y'}"},
+            {"name": "nums", "data": "{1, 2}"},
+            {"name": "list", "data": "[1, 'a']"},
+            {"name": "map", "data": "{'k': [True]}"},
+        ]
+    )
+    result = dynamodbfaker.to_json(write_config(data), str(tmp_path / "out.json"))
+    item = json.loads(open(result).read())["Items"][0]
+    assert item == {
+        "tags": {"SS": ["x", "y"]},
+        "nums": {"NS": ["1", "2"]},
+        "list": {"L": [{"N": "1"}, {"S": "a"}]},
+        "map": {"M": {"k": {"L": [{"BOOL": True}]}}},
+    }

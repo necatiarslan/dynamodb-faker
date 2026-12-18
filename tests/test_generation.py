@@ -29,15 +29,19 @@ def attrs(*pairs, **table_overrides):
         (0, ("N", "0")),
         (-2.5, ("N", "-2.5")),
         (None, ("NULL", True)),
+        (b"\x00\x01", ("B", b"\x00\x01")),
+        ([1, "a"], ("L", [{"N": "1"}, {"S": "a"}])),
+        ({"k": True}, ("M", {"k": {"BOOL": True}})),
+        ({"b", "a"}, ("SS", ["a", "b"])),
     ],
 )
 def test_attribute_type_value(value, expected):
     assert dynamodbfaker.get_attribute_type_value(value, "t", "a") == expected
 
 
-@pytest.mark.parametrize("value", [[1, 2], {"a": 1}, b"bytes"])
+@pytest.mark.parametrize("value", [object(), 1j, set(), {1, "a"}, {1: "x"}])
 def test_attribute_type_value_unsupported_raises(value):
-    with pytest.raises(Exception, match="can not be infered"):
+    with pytest.raises(Exception):
         dynamodbfaker.get_attribute_type_value(value, "t", "a")
 
 
@@ -147,5 +151,65 @@ def test_bad_expression_raises(write_config):
 
 
 def test_unsupported_value_type_raises(write_config):
-    with pytest.raises(Exception, match="can not be infered"):
-        dynamodbfaker.get_item_list(write_config(attrs(("x", "[1, 2]"))))
+    with pytest.raises(Exception, match="person/x row 1: type object is not supported"):
+        dynamodbfaker.get_item_list(write_config(attrs(("x", "object()"))))
+
+
+def test_collection_types_from_yaml(write_config):
+    config_path = write_config(
+        attrs(
+            ("tags", "set(['b', 'a'])"),
+            ("scores", "{3, 1, 2}"),
+            ("blobs", "{b'y', b'x'}"),
+            ("raw", "bytes([row_id])"),
+            ("history", "[row_id, 'x', None]"),
+            ("address", "{'city': 'Paris', 'zip': '75001', 'geo': {'lat': 1.5}}"),
+        )
+    )
+    item = dynamodbfaker.get_item_list(config_path)[1]
+    assert item == {
+        "tags": {"SS": ["a", "b"]},
+        "scores": {"NS": ["1", "2", "3"]},
+        "blobs": {"BS": [b"x", b"y"]},
+        "raw": {"B": b"\x02"},
+        "history": {"L": [{"N": "2"}, {"S": "x"}, {"NULL": True}]},
+        "address": {"M": {"city": {"S": "Paris"}, "zip": {"S": "75001"}, "geo": {"M": {"lat": {"N": "1.5"}}}}},
+    }
+
+
+def test_declared_set_type_turns_list_into_set(write_config):
+    data = attrs(("tags", "['b', 'a', 'b']"), ("nums", "[2, 1]"))
+    data["dynamodb_table"]["attributes"][0]["type"] = "SS"
+    data["dynamodb_table"]["attributes"][1]["type"] = "NS"
+    item = dynamodbfaker.get_item_list(write_config(data))[0]
+    assert item == {"tags": {"SS": ["a", "b"]}, "nums": {"NS": ["1", "2"]}}
+
+
+def test_declared_type_mismatch_raises(write_config):
+    data = attrs(("age", "'forty'"))
+    data["dynamodb_table"]["attributes"][0]["type"] = "N"
+    with pytest.raises(Exception, match="declared type N but the value is S"):
+        dynamodbfaker.get_item_list(write_config(data))
+
+
+def test_declared_type_allows_nulls(write_config):
+    data = attrs(("tags", "['a']"), row_count=10)
+    data["dynamodb_table"]["attributes"][0].update({"type": "SS", "null_percentage": 0.5})
+    items = dynamodbfaker.get_item_list(write_config(data))
+    assert sorted(str(item["tags"]) for item in items) == sorted(["{'NULL': True}"] * 5 + ["{'SS': ['a']}"] * 5)
+
+
+def test_faker_collection_providers(write_config):
+    config_path = write_config(
+        attrs(
+            ("words", "fake.words(3, unique=True)"),
+            ("profile", "fake.simple_profile()"),
+            ("blob", "fake.binary(length=16)"),
+            ("misc", "fake.pydict(5, value_types=[str, int, float, bool])"),
+        )
+    )
+    for item in dynamodbfaker.get_item_list(config_path):
+        assert len(item["words"]["L"]) == 3
+        assert item["profile"]["M"]["birthdate"]["S"]  # date nested in a map becomes an ISO string
+        assert len(item["blob"]["B"]) == 16
+        assert "M" in item["misc"]
