@@ -37,6 +37,7 @@ dynamodb_table:
   row_count: 10000                    #OPTIONAL Default 10
   batch: 10                           #OPTIONAL Batch size when inserting dynamodb
   sleep: 1000                         #OPTIONAL Sleep time between inserts to dynamodb
+  write_mode: put                     #OPTIONAL put, update Default:put  see Updating Existing Items
   attributes:
     - name: id                        #MANDATORY
       data: row_id                    #OPTIONAL Default fake.word()
@@ -104,6 +105,28 @@ Things to know:
 - DynamoDB does not allow empty sets, mixed sets (strings and numbers together) or NaN/infinite numbers, so these raise an error.
 - Set elements are written in sorted order, and duplicates are removed.
 - In JSON exports, `B` and `BS` values are written as base64 strings, the DynamoDB JSON format.
+
+### Updating Existing Items
+By default every item is written with PutItem, which replaces the whole item. Set `write_mode: update` to write with UpdateItem instead: each generated item is matched to a table item by its key, only the generated attributes are set, and every other attribute on the item is kept.
+
+```
+dynamodb_table:
+  table_name: person
+  row_count: 100
+  write_mode: update        # put, update Default:put
+  key: id                   #OPTIONAL key attribute(s), e.g. id or [user_id, created_at] Default:read from the table
+  if_item_missing: SKIP     #OPTIONAL CREATE, SKIP Default:CREATE
+  attributes:
+    - name: id              # key attributes must be generated so items can be matched
+      data: row_id
+    - name: loyalty_points
+      data: fake.random_int(0, 5000)
+```
+
+- `key` lists the partition key and, if the table has one, the sort key. Without it, dynamodbfaker reads the key from the table with DescribeTable, which needs the `dynamodb:DescribeTable` permission. The key attributes must be in `attributes` and must not use `null_percentage`.
+- `if_item_missing: CREATE` updates the item if it exists and creates it if it does not. `if_item_missing: SKIP` only updates items that already exist; missing ones are counted and left alone, and are not treated as errors.
+- Attributes that are generated as null are set to `NULL` on the item; they are not removed.
+- `on_item_insert_error`, `batch` and `sleep` work the same as in put mode.
 
 ### Sample Code
 ```python
@@ -280,7 +303,6 @@ https://github.com/necatiarslan/dynamodb-faker/issues/new
 
 
 ### Todo
-- Updating current items (UpdateItem Method support)
 - Global Variables, Row Variables
 
 ### Nice To Have

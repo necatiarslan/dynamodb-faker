@@ -68,6 +68,23 @@ class Config:
         if on_item_insert_error not in ["RAISE_ERROR", "SKIP"]:
             raise Exception(f"on_item_insert_error should be RAISE_ERROR or SKIP, got {on_item_insert_error}")
 
+        write_mode = self.get_write_mode()
+        if write_mode not in ["put", "update"]:
+            raise Exception(f"{table_name} write_mode should be put or update, got {write_mode}")
+
+        if_item_missing = self.get_if_item_missing()
+        if if_item_missing not in ["CREATE", "SKIP"]:
+            raise Exception(f"{table_name} if_item_missing should be CREATE or SKIP, got {if_item_missing}")
+
+        key = self.get_key()
+        if key is not None:
+            if len(key) == 0 or len(key) > 2 or not all(isinstance(k, str) for k in key):
+                raise Exception(f"{table_name} key should be 1 or 2 attribute names (partition key and optional sort key)")
+            attribute_names = [a["name"] for a in dynamodb_table["attributes"]]
+            for key_name in key:
+                if key_name not in attribute_names:
+                    raise Exception(f"{table_name} key attribute {key_name} is not in attributes")
+
         util.log(f"config file is validated")
 
     def get_supported_data_types(self):
@@ -120,6 +137,23 @@ class Config:
         else:
             return 10
     
+    def get_write_mode(self):
+        """put (default): PutItem replaces the whole item. update: UpdateItem changes only generated attributes."""
+        return self.config["dynamodb_table"].get("write_mode", "put")
+
+    def get_key(self):
+        """Key attribute names from the config, or None to read them from the table."""
+        key = self.config["dynamodb_table"].get("key")
+        if key is None:
+            return None
+        if isinstance(key, str):
+            return [key]
+        return list(key) if isinstance(key, (list, tuple)) else [key]
+
+    def get_if_item_missing(self):
+        """For write_mode update. CREATE (default): upsert. SKIP: only update items that already exist."""
+        return self.config["dynamodb_table"].get("if_item_missing", "CREATE")
+
     def get_attributes(self):
         return self.config["dynamodb_table"]["attributes"]
 

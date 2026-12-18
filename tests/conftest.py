@@ -3,6 +3,7 @@ import sys
 
 import pytest
 import yaml
+from botocore.exceptions import ClientError
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -48,15 +49,47 @@ def reset_config():
 
 
 class FakeDynamoClient:
+    """Stands in for the boto3 client.
+
+    calls / update_calls record put_item / update_item arguments. fail_on holds attempt
+    numbers (1-based, put and update together) that raise. existing_keys, when set, holds the
+    partition key values that exist, so conditional updates on other keys fail like DynamoDB.
+    """
+
     def __init__(self, fail_on=()):
         self.calls = []
+        self.update_calls = []
+        self.describe_calls = []
         self.fail_on = set(fail_on)
+        self.existing_keys = None
+        self.key_schema = [{"AttributeName": "id", "KeyType": "HASH"}]
+        self.attempts = 0
+
+    def _attempt(self, operation):
+        self.attempts += 1
+        if self.attempts in self.fail_on:
+            raise RuntimeError(f"{operation} failed on call {self.attempts}")
 
     def put_item(self, TableName, Item):
         self.calls.append((TableName, Item))
-        if len(self.calls) in self.fail_on:
-            raise RuntimeError(f"put_item failed on call {len(self.calls)}")
+        self._attempt("put_item")
         return {}
+
+    def update_item(self, **kwargs):
+        self.update_calls.append(kwargs)
+        self._attempt("update_item")
+        if "ConditionExpression" in kwargs and self.existing_keys is not None:
+            partition_key = next(iter(kwargs["Key"].values()))
+            if next(iter(partition_key.values())) not in self.existing_keys:
+                raise ClientError(
+                    {"Error": {"Code": "ConditionalCheckFailedException", "Message": "The conditional request failed"}},
+                    "UpdateItem",
+                )
+        return {}
+
+    def describe_table(self, TableName):
+        self.describe_calls.append(TableName)
+        return {"Table": {"TableName": TableName, "KeySchema": self.key_schema}}
 
 
 @pytest.fixture

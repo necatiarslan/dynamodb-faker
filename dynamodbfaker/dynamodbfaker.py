@@ -50,26 +50,53 @@ def to_dynamodb(config_file_path, target_file_path=None, **kwargs):
     sleep = configurator.get_sleep()
     dynamodb_client = dynamodb.get_dynamodb_client()
     on_item_insert_error = configurator.get_on_item_insert_error()
+    write_mode = configurator.get_write_mode()
 
+    key_names = None
+    only_existing = False
+    if write_mode == "update":
+        key_names = configurator.get_key()
+        if key_names is None:
+            key_names = dynamodb.get_key_attribute_names(table_name, dynamodb_client=dynamodb_client)
+            util.log(f"{table_name} key read from table: {', '.join(key_names)}")
+        missing = [k for k in key_names if k not in [a["name"] for a in configurator.get_attributes()]]
+        if missing:
+            raise Exception(f"{table_name} key attribute(s) {', '.join(missing)} must be generated to update items")
+        only_existing = configurator.get_if_item_missing() == "SKIP"
+
+    operation = "update_item" if write_mode == "update" else "put_item"
     iteration = 1
-    items_inserted = 0
+    items_written = 0
+    items_not_found = 0
     items_failed = 0
     for item in item_list:
-        util.progress_bar(iteration, len(item_list), "Inserting Dynamodb")
+        util.progress_bar(iteration, len(item_list), "Updating Dynamodb" if write_mode == "update" else "Inserting Dynamodb")
         try:
-            dynamodb.put_item(table_name, item, dynamodb_client=dynamodb_client)
-            items_inserted += 1
-            if sleep > 0 and items_inserted % batch == 0:
+            if write_mode == "update":
+                dynamodb.update_item(table_name, item, key_names, only_existing, dynamodb_client=dynamodb_client)
+            else:
+                dynamodb.put_item(table_name, item, dynamodb_client=dynamodb_client)
+            items_written += 1
+            if sleep > 0 and items_written % batch == 0:
                 time.sleep(sleep / 1000)
         except Exception as e:
-            if on_item_insert_error == "RAISE_ERROR":
-                raise Exception(f"Dynamodb Table {table_name} put_item error !!!\n{item}\n{e}")
-            items_failed += 1
-            util.log(f"skipped item {iteration} after put_item error: {e}", util.FOREGROUND_COLOR.RED)
+            if only_existing and dynamodb.is_conditional_check_failed(e):
+                # if_item_missing: SKIP - the item does not exist, so it is left alone
+                items_not_found += 1
+            elif on_item_insert_error == "RAISE_ERROR":
+                raise Exception(f"Dynamodb Table {table_name} {operation} error !!!\n{item}\n{e}")
+            else:
+                items_failed += 1
+                util.log(f"skipped item {iteration} after {operation} error: {e}", util.FOREGROUND_COLOR.RED)
         
         iteration += 1
     
-    util.log(f"{items_inserted} item(s) inserted to {table_name} dynamodb table")
+    if write_mode == "update":
+        util.log(f"{items_written} item(s) updated in {table_name} dynamodb table")
+        if items_not_found > 0:
+            util.log(f"{items_not_found} item(s) skipped because they do not exist", util.FOREGROUND_COLOR.YELLOW)
+    else:
+        util.log(f"{items_written} item(s) inserted to {table_name} dynamodb table")
     if items_failed > 0:
         util.log(f"{items_failed} item(s) failed and were skipped", util.FOREGROUND_COLOR.RED)
 
