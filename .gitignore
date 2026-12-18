@@ -10,7 +10,7 @@ __pycache__/
 .Python
 build/
 develop-eggs/
-#dist/
+dist/
 downloads/
 eggs/
 .eggs/
@@ -132,3 +132,9 @@ junit_xml_test_report.xml
 /tests/exports
 .idea
 # .vscode
+
+# macOS
+.DS_Store
+
+# scratch notebooks
+*.ipynb

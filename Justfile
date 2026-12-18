@@ -11,7 +11,7 @@ run:
 pip-install:
     pipenv lock --dev
     pipenv sync --dev
-    pipenv requirements > requirements.txt --dev
+    pipenv requirements > requirements.txt
     pipenv clean
 
 pip-check:
