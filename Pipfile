@@ -10,3 +10,5 @@ boto3 = "*"
 [dev-packages]
 faker_education = "*"
 twine = "*"
+pytest = "*"
+pytest-cov = "*"

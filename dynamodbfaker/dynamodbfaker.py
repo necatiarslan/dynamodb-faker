@@ -152,7 +152,7 @@ def generate_fake_value_list(fake: Faker, command, row_count, attribute_config, 
     null_indexies = set()
     if "null_percentage" in attribute_config:
         null_percentge = util.parse_null_percentge(attribute_config["null_percentage"])
-        null_count = min(int(row_count * null_percentge), row_count)
+        null_count = min(round(row_count * null_percentge), row_count)
         # sample without replacement so the null rate matches the configured percentage
         null_indexies = set(random.sample(range(1, row_count+1), null_count))
 

@@ -6,8 +6,7 @@ set shell := ["zsh", "-cu"]
 set positional-arguments
 
 run:
-    pyenv activate dynamodb-faker
-    ~/.pyenv/versions/3.11.6/envs/dynamodb-faker/bin/python ~/GitHub/dynamodb-faker/tests/test_dynamodbfaker.py
+    python examples/generate_json.py
 
 pip-install:
     pipenv lock --dev
@@ -69,6 +68,9 @@ pyenv-current-virtualenv:
     pyenv version
 
 test:
+    python -m pytest tests
+
+test-cov:
     pipenv run pytest --junit-xml=junit_xml_test_report.xml --cov-branch --cov=dynamodbfaker tests
     pipenv run coverage xml -i
 
