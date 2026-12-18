@@ -36,16 +36,16 @@ def to_json(config_file_path, target_file_path=None, **kwargs) -> str :
 
 def to_dynamodb(config_file_path, target_file_path=None, **kwargs):
     configurator = config.Config(config_file_path)
-    item_list = get_item_list(config_file_path, **kwargs)
+    item_list = _get_item_list(configurator, **kwargs)
     table_name = configurator.get_table()
     batch = configurator.get_batch()
     sleep = configurator.get_sleep()
-    region = configurator.get_region()
     dynamodb_client = dynamodb.get_dynamodb_client()
     on_item_insert_error = configurator.get_on_item_insert_error()
 
     iteration = 1
     items_inserted = 0
+    items_failed = 0
     for item in item_list:
         util.progress_bar(iteration, len(item_list), "Inserting Dynamodb")
         try:
@@ -56,10 +56,14 @@ def to_dynamodb(config_file_path, target_file_path=None, **kwargs):
         except Exception as e:
             if on_item_insert_error == "RAISE_ERROR":
                 raise Exception(f"Dynamodb Table {table_name} put_item error !!!\n{item}\n{e}")
+            items_failed += 1
+            util.log(f"skipped item {iteration} after put_item error: {e}", util.FOREGROUND_COLOR.RED)
         
         iteration += 1
     
     util.log(f"{items_inserted} item(s) inserted to {table_name} dynamodb table")
+    if items_failed > 0:
+        util.log(f"{items_failed} item(s) failed and were skipped", util.FOREGROUND_COLOR.RED)
 
     if target_file_path != None:
         file_type = "json"
@@ -72,8 +76,9 @@ def to_dynamodb(config_file_path, target_file_path=None, **kwargs):
         util.log(f"data is exported to {target_file_path} as {file_type}")
 
 def get_item_list(config_file_path:str, **kwargs):
-    configurator = config.Config(config_file_path)
+    return _get_item_list(config.Config(config_file_path), **kwargs)
 
+def _get_item_list(configurator, **kwargs):
     locale = None
     if "config" in configurator.config and "locale" in configurator.config["config"]:
         locale = configurator.get_locale()
@@ -144,13 +149,12 @@ def generate_fake_value_list(fake: Faker, command, row_count, attribute_config, 
     
     attribute_name = attribute_config["name"]
 
-    null_percentge = 0
-    null_indexies = []
+    null_indexies = set()
     if "null_percentage" in attribute_config:
         null_percentge = util.parse_null_percentge(attribute_config["null_percentage"])
-        for _ in range(1, int(row_count * null_percentge)+1):
-            random_num = random.randint(1, row_count)
-            null_indexies.append(random_num)
+        null_count = min(int(row_count * null_percentge), row_count)
+        # sample without replacement so the null rate matches the configured percentage
+        null_indexies = set(random.sample(range(1, row_count+1), null_count))
 
 
     fake_data = []

@@ -1,11 +1,10 @@
 version: 1
 config:
   locale: en_US #faker locale
-  on_update_item_error: RAISE_ERROR #RAISE_ERROR, SKIP
-  if_item_exists: OVERWRITE #OVERWRITE, SKIP
+  on_item_insert_error: RAISE_ERROR #RAISE_ERROR, SKIP
 aws:
   region: us-east-1
-  credentials_profile: default #default the profile name in your local .aws/config file
+  credentials_profile: default #the profile name in your local .aws/config file
 dynamodb_table:
   table_name: person
   row_count: 10
@@ -46,4 +45,5 @@ dynamodb_table:
       data: fake.pybool()
     - name: height
       type: "NULL"
+      data: None
 

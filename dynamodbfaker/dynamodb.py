@@ -3,14 +3,13 @@ from . import util
 from . import config
 
 def get_dynamodb_client():
-    region = config.Config.get_current().get_region()
+    configurator = config.Config.get_current()
+    region = configurator.get_region()
+    profile = configurator.get_profile()
 
-    if region != None:
-        dynamodb = boto3.client("dynamodb", region_name=region)
-    else:
-        dynamodb = boto3.client("dynamodb", region_name=region)
-
-    return dynamodb
+    session = boto3.Session(profile_name=profile, region_name=region)
+    util.log(f"using aws profile {profile or '(default credential chain)'}, region {session.region_name}")
+    return session.client("dynamodb")
 
 def put_item(table_name, item, dynamodb_client=None):
     if dynamodb_client is None:

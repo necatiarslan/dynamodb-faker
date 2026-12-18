@@ -26,12 +26,12 @@ Aws Doc : https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.h
 version: 1
 config:
   locale: en_US                       #OPTIONAL faker locale Default:en_US
-  on_update_item_error: RAISE_ERROR   #OPTIONAL RAISE_ERROR, SKIP Default:RAISE_ERROR
+  on_item_insert_error: RAISE_ERROR   #OPTIONAL RAISE_ERROR, SKIP Default:RAISE_ERROR
   python_import:
     - datetime
 aws:
   region: us-east-1                   #OPTIONAL Default:the region of the current session
-  credentials_profile: default        #OPTIONAL the profile name in your local .aws/config file Default:default
+  credentials_profile: default        #OPTIONAL the profile name in your local .aws/config file Default:the default AWS credential chain
 dynamodb_table:
   table_name: person                  # MANDATORY
   row_count: 10000                    #OPTIONAL Default 10
@@ -60,12 +60,14 @@ dynamodb_table:
       data: fake.postcode()
     - name: gender
       data: random.choice(["male", "female"])
-      null_percentage: 0.3
+      null_percentage: 0.3                # OPTIONAL share of rows set to NULL (0.3 or "30%")
     - name: left_handed
       data: fake.pybool()
     - name: height
       data: None
 ```
+Note: an attribute with `null_percentage` is `None` in those rows when later attributes refer to it, so guard for it, e.g. `gender or "unknown"`.
+
 [full yml example](tests/test_table.yaml)
 
 ### Sample Code
@@ -92,7 +94,7 @@ dynamodbfaker.to_json("test_table.yaml", "./target_folder", fake_provider=School
 You can use dynamodbfaker in your terminal for adhoc needs or shell script to automate fake data generation. \
 Faker custom providers and custom functions are not supported in CLI.
 ```bash
-# insert fake data to your dynamodb table
+# insert fake data to your dynamodb table (no json file is written)
 dynamodbfaker --config test_table.yaml --to dynamodb
 
 # insert fake data to your dynamodb table and export to target_folder in json format
@@ -114,7 +116,7 @@ dynamodbfaker --config test_table.yaml --target ./target_folder/target_file.json
     "Items": [
         {
             "id": {
-                "N": 1
+                "N": "1"
             },
             "first_name": {
                 "S": "Connie"
@@ -126,7 +128,7 @@ dynamodbfaker --config test_table.yaml --target ./target_folder/target_file.json
                 "S": "Connie Skinner"
             },
             "age": {
-                "N": 89
+                "N": "89"
             },
             "dob": {
                 "S": "1968-09-25"
@@ -150,12 +152,12 @@ dynamodbfaker --config test_table.yaml --target ./target_folder/target_file.json
                 "BOOL": true
             },
             "height": {
-                "NULL": null
+                "NULL": true
             }
         },
         {
             "id": {
-                "N": 2
+                "N": "2"
             },
             "first_name": {
                 "S": "Carla"
@@ -164,7 +166,7 @@ dynamodbfaker --config test_table.yaml --target ./target_folder/target_file.json
                 "S": "Robles"
             },
             "age": {
-                "N": 54
+                "N": "54"
             },
             "dob": {
                 "S": "1921-12-08"
@@ -188,7 +190,7 @@ dynamodbfaker --config test_table.yaml --target ./target_folder/target_file.json
                 "BOOL": false
             },
             "height": {
-                "NULL": null
+                "NULL": true
             }
         }
     ],
@@ -214,12 +216,10 @@ Add get_level function to your yaml file
 version: 1
 config:
   locale: en_US #faker locale Default:en_US
-  on_update_item_error: RAISE_ERROR #RAISE_ERROR, SKIP Default:RAISE_ERROR
-  if_item_exists: OVERWRITE #OVERWRITE, SKIP Default:OVERWRITE
-  empty_table_first: False #True/False Default:False
+  on_item_insert_error: RAISE_ERROR #RAISE_ERROR, SKIP Default:RAISE_ERROR
 aws:
   region: us-east-1
-  credentials_profile: default #the profile name in your local .aws/config file Default:default
+  credentials_profile: default #the profile name in your local .aws/config file Default:the default AWS credential chain
 dynamodb_table:
   table_name: person
   row_count: 10000
@@ -232,7 +232,7 @@ dynamodb_table:
       data: fake.last_name()
     - name: age
       data: fake.random_int(18, 90)
-    - column_name: level
+    - name: level
       data: get_level() # custom function
 ```
 
