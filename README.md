@@ -10,6 +10,7 @@ dynamodbfaker is a versatile Python package that empowers you to effortlessly cr
 Insert generated data directly to your dynamodb table. 
 
 ### Installation
+Requires Python 3.10 or later.
 ```bash 
 pip install dynamodbfaker
 ```
