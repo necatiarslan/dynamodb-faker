@@ -5,8 +5,11 @@
 set shell := ["zsh", "-cu"]
 set positional-arguments
 
+# package version, read from setup.py so it is only set in one place
+version := `grep -oE "version='[^']+'" setup.py | cut -d"'" -f2`
+
 run:
-    python examples/generate_json.py
+    python3 examples/generate_json.py
 
 pip-install:
     pipenv lock --dev
@@ -33,18 +36,18 @@ pyenv-version:
 pyenv-versions:
     pyenv versions
 
-#list of available python distros
+#list of available python3 distros
 pyenv-install-menu:
     pyenv install --list | grep " 3."
 
-#install new python version
+#install new python3 version
 pyenv-install *args='':
     pyenv install -v $@
 
 pyenv-uninstall *args='':
     pyenv uninstall -v $@
 
-#provide python version
+#provide python3 version
 pyenv-virtualenv-create:
     pyenv virtualenv 3.13.0 $(basename $(pwd))
     pyenv activate $(basename $(pwd))
@@ -68,22 +71,23 @@ pyenv-current-virtualenv:
     pyenv version
 
 test:
-    python -m pytest tests
+    python3 -m pytest tests
 
 test-cov:
     pipenv run pytest --junit-xml=junit_xml_test_report.xml --cov-branch --cov=dynamodbfaker tests
     pipenv run coverage xml -i
 
+# builds the sdist and wheel into dist/<version>/ (needs: pip install build)
 build:
-    python setup.py sdist bdist_wheel
+    python -m build --outdir dist/{{version}}
 
 publish:
-	twine upload dist/1.1.0/*
+	twine upload dist/{{version}}/*
 # Set your username to __token__
 # Set your password to the token value, including the pypi- prefix
 
 flake8:
-	python -m flake8 dynamodbfaker
+	python3 -m flake8 dynamodbfaker
 
 pip-install-dynamodbfaker:
     pip install ~/GitHub/dynamodb-faker/dist/dynamodbfaker-1.0.1-py3-none-any.whl --force-reinstall

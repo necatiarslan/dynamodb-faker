@@ -10,5 +10,6 @@ boto3 = "*"
 [dev-packages]
 faker_education = "*"
 twine = "*"
+build = "*"
 pytest = "*"
 pytest-cov = "*"

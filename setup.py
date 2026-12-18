@@ -5,7 +5,7 @@ with open("README.md") as file:
 
 setup(
     name='dynamodbfaker',
-    version='1.1.0',
+    version='1.2.0',
     description='A Python package to generate and insert fake data for AWS Dynamodb',
     long_description = description,
     long_description_content_type = "text/markdown",
@@ -13,6 +13,8 @@ setup(
     author_email='necatia@gmail.com',
     packages=find_packages(),
     python_requires='>=3.10',
+    license='Apache-2.0',
+    license_files=['LICENSE'],
     install_requires=[
         'faker',
         'pyyaml',
@@ -21,7 +23,6 @@ setup(
     classifiers=[
         'Development Status :: 5 - Production/Stable',
         'Intended Audience :: Developers',
-        'License :: OSI Approved :: Apache Software License',
         'Programming Language :: Python',
         'Programming Language :: Python :: 3',
         'Programming Language :: Python :: 3 :: Only',
